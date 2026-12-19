@@ -6,7 +6,7 @@
  * run all HTTP + CLI tests against it, then kill it.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'bun:test';
 import { type Subprocess } from 'bun';
 import path from 'path';
 
@@ -301,6 +301,41 @@ describe('Batch create', () => {
     });
     expect(status).toBe(400);
     expect(body.success).toBe(false);
+  });
+});
+
+describe('Canvas replacement', () => {
+  const rectangle = (id: string) => ({ id, type: 'rectangle', x: 10, y: 20 });
+  const replace = (elements: unknown[]) => post('/api/elements/replace', { elements });
+
+  beforeEach(async () => {
+    await del('/api/elements/clear');
+    expect((await post('/api/elements', rectangle('original'))).status).toBe(200);
+  });
+
+  it('keeps the original drawing when a later element is invalid', async () => {
+    const original = await get('/api/elements');
+    const result = await replace([rectangle('new'), { ...rectangle('bad'), type: 'invalid' }]);
+    expect(result.status).toBe(400);
+    expect((await get('/api/elements')).body.elements).toEqual(original.body.elements);
+  });
+
+  it('leaves exactly one complete drawing after two concurrent replacements', async () => {
+    const [first, second] = await Promise.all([
+      replace([rectangle('a1'), rectangle('a2')]),
+      replace([rectangle('b1'), rectangle('b2')]),
+    ]);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const { body } = await get('/api/elements');
+    expect([['a1', 'a2'], ['b1', 'b2']]).toContainEqual(
+      body.elements.map((element: { id: string }) => element.id)
+    );
+  });
+
+  it('clears the drawing when the replacement is empty', async () => {
+    expect((await replace([])).status).toBe(200);
+    expect((await get('/api/elements')).body.elements).toEqual([]);
   });
 });
 

@@ -151,7 +151,7 @@ program
 program
   .command('import <file>')
   .description('Import a .excalidraw JSON file onto the canvas')
-  .option('--mode <mode>', 'replace (clear first) | merge (append)', 'replace')
+  .option('--mode <mode>', 'replace (swap scene) | merge (append)', 'replace')
   .action(importSceneCmd);
 
 program

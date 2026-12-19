@@ -454,14 +454,9 @@ function computeEdgePoint(
 }
 
 // Helper: resolve arrow bindings in a batch
-function resolveArrowBindings(batchElements: ServerElement[]): void {
-  const elementMap = new Map<string, ServerElement>();
+function resolveArrowBindings(batchElements: ServerElement[], replace = false): void {
+  const elementMap = replace ? new Map<string, ServerElement>() : new Map(elements);
   batchElements.forEach(el => elementMap.set(el.id, el));
-
-  // Also check existing elements for cross-batch references
-  elements.forEach((el, id) => {
-    if (!elementMap.has(id)) elementMap.set(id, el);
-  });
 
   for (const el of batchElements) {
     if (el.type !== 'arrow' && el.type !== 'line') continue;
@@ -533,8 +528,11 @@ function resolveArrowBindings(batchElements: ServerElement[]): void {
   }
 }
 
-// Batch create elements
-app.post('/api/elements/batch', (req: Request, res: Response) => {
+// A dedicated route lets older servers reject replacement without appending to the scene.
+app.post('/api/elements/batch', (req, res) => writeBatch(req, res, false));
+app.post('/api/elements/replace', (req, res) => writeBatch(req, res, true));
+
+function writeBatch(req: Request, res: Response, replace: boolean) {
   try {
     const { elements: elementsToCreate } = req.body;
 
@@ -563,17 +561,21 @@ app.post('/api/elements/batch', (req: Request, res: Response) => {
     });
 
     // Resolve arrow bindings (computes positions, startBinding, endBinding, boundElements)
-    resolveArrowBindings(createdElements);
+    resolveArrowBindings(createdElements, replace);
 
-    // Store all elements after binding resolution
+    // Validation and binding are complete. Commit synchronously before notifying clients.
+    if (replace) elements.clear();
     createdElements.forEach(el => elements.set(el.id, el));
 
-    // Broadcast to all connected clients
-    const message: BatchCreatedMessage = {
-      type: 'elements_batch_created',
-      elements: createdElements
-    };
-    broadcast(message);
+    if (replace && elements.size === 0) {
+      broadcast({ type: 'canvas_cleared', timestamp: new Date().toISOString() });
+    } else {
+      const message: InitialElementsMessage | BatchCreatedMessage = {
+        type: replace ? 'initial_elements' : 'elements_batch_created',
+        elements: createdElements
+      };
+      broadcast(message);
+    }
 
     res.json({
       success: true,
@@ -587,7 +589,7 @@ app.post('/api/elements/batch', (req: Request, res: Response) => {
       error: (error as Error).message
     });
   }
-});
+}
 
 // Convert Mermaid diagram to Excalidraw elements
 app.post('/api/elements/from-mermaid', (req: Request, res: Response) => {

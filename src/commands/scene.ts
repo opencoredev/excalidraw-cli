@@ -33,17 +33,18 @@ export async function importSceneCmd(
   const url = getCanvasUrl(this.optsWithGlobals());
   await run(async () => {
     const raw = readFileSync(file, 'utf-8');
-    let scene: any;
+    let scene: unknown;
     try {
       scene = JSON.parse(raw);
     } catch {
       throw new Error(`Invalid JSON in ${file}`);
     }
-    const elements = scene.elements || (Array.isArray(scene) ? scene : []);
-    if (opts.mode === 'replace') {
-      await api(url, '/api/elements/clear', { method: 'DELETE' });
-    }
-    const res = await api(url, '/api/elements/batch', {
+    const elements = scene && typeof scene === 'object' && 'elements' in scene
+      ? scene.elements
+      : scene;
+    if (!Array.isArray(elements)) throw new Error(`Expected an array of elements in ${file}`);
+    const path = opts.mode === 'replace' ? '/api/elements/replace' : '/api/elements/batch';
+    const res = await api(url, path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ elements }),
@@ -74,9 +75,9 @@ export async function restoreCmd(
   const url = getCanvasUrl(this.optsWithGlobals());
   await run(async () => {
     const snap = await api(url, `/api/snapshots/${name}`);
-    const elements = snap.snapshot?.elements || [];
-    await api(url, '/api/elements/clear', { method: 'DELETE' });
-    const res = await api(url, '/api/elements/batch', {
+    const elements = snap.snapshot?.elements;
+    if (!Array.isArray(elements)) throw new Error(`Invalid snapshot: ${name}`);
+    const res = await api(url, '/api/elements/replace', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ elements }),

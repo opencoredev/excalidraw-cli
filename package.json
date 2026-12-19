@@ -11,9 +11,10 @@
     "test": "bun test",
     "build": "bun run build:frontend",
     "build:frontend": "vite build",
+    "build:server": "tsc",
     "dev": "concurrently \"bun src/server.ts\" \"vite\"",
     "canvas": "bun src/server.ts",
-    "type-check": "bunx tsc --noEmit"
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.0",
